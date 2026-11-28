@@ -1,0 +1,152 @@
+---
+title: "datawrangling"
+---
+
+# Final Project: Exploratory Data Analysis and Research Questions
+## Project title: Exploring the relationship between Internet Usage and Education Level
+
+Group members: Aiden Ketelhut, Brooke Higgins, Maika Pham
+
+MATH 3382 | Fall 2026
+
+## Dataset Description and Source
+Our group found the data we decided to analyze on https://www.gapminder.org/data/. From this site, we downloaded the CSV's entitled:
+
+"Individuals using the Internet (% of population)"
+"OWID Education Index"
+We chose these specific data sets because we were curious to see if an observable relationship existed between education and internet usage.
+
+Gapminder's data on the percent of internet users came from the World Bank Group, which apparently got its data from the International Telecommunication Union. ITU's % of individuals using the internet "refers to the proportion of individuals who used the Internet from any location in the last three months. Access can be via a fixed or mobile network." The data is obtained directly by ITU through household surveys or is provided to ITU by National Statistical Offices. ITU also conducts its own research, often using NSO websites. Something important to note is that not all countries have official data available for all years, in this case, ITU estimates data points by extrapolation, regression analysis, and utilizing similar countries' statistics. Each row of the data represents a country, and the columns represent the years from 1990 to 2025 and their correlating proportion of internet users.
+
+The OWID Education Index appears to be a Gapminder original, however it is based off data provided from a public github page for "Our World in Data". One important thing to consider with this data is that in the data description “The Education index should use the expected years of schooling and the mean years of schooling, but for this dataset it is only considering the mean years of schooling” is claimed. Each row in this data represents a country and the columns represent Education Index for the country for the years 1870 to 2017.
+
+## Importing and Exploring the Data
+
+```{r}
+library(tidyverse)
+library(readr)
+library(ggplot2)
+library(sf)
+library(plotly)
+
+internet <- read.csv('https://raw.githubusercontent.com/brookehiggins/project/main/internet_users.csv', check.names = FALSE)
+edu_index <- read.csv('https://raw.githubusercontent.com/brookehiggins/project/main/owid_education_idx.csv', check.names = FALSE)
+world_map <- st_read("https://r2.datahub.io/clvyjaryy0000la0cxieg4o8o/main/raw/data/countries.geojson", quiet = TRUE)
+
+# summary(edu_index)
+# summary(internet)
+#str(internet)
+#str(edu_index)
+
+```
+
+
+```{r}
+edu_long <- edu_index |>
+  select(name, '1990':'2017') |>
+    pivot_longer(
+    cols = ('1990':'2017'),
+    names_to = "years",
+    values_to = "education_index")
+
+head(edu_long)
+
+```
+
+- A row with a missing value for `education_index` would be unhelpful for analysis, so the code below will remove observations with missing values.
+
+```{r}
+edu_long <- edu_long |>
+  filter(!is.na(education_index))
+
+head(edu_long)
+```
+
+- To create a symmetric table for internet users so we can later join the data is done by:
+
+```{r}
+internet_long <- internet |>
+  select(name, '1990':'2017') |>
+  pivot_longer(
+    cols = ('1990':'2017'),
+    names_to = "years",
+    values_to = "internet_users")
+
+head(internet_long)
+
+
+internet_long <- internet_long |>
+  filter(!is.na(internet_users))
+
+head(internet_long)
+```
+
+```{r}
+joined <- inner_join(edu_long, internet_long)
+
+head(joined)
+```
+
+```{r}
+joined_map <- inner_join(world_map, joined, by = "name")
+
+head(joined_map)
+class(joined_map)
+
+```
+
+```{r}
+
+c_2015 <- joined_map |>
+  filter(years == "2015") |>
+  arrange(internet_users)
+
+head(c_2015)
+
+high_internet <- c_2015 |>
+  st_drop_geometry() |>
+  mutate(internet_users = if_else(
+    internet_users < 50, "Low", "High"
+  )) |>
+  group_by(internet_users) |>
+  summarize(
+    n_countries = n(),
+    mean_edu = mean(education_index)
+  )
+
+head(high_internet)
+```
+
+```{r}
+internet_plot <- ggplot(c_2015, aes(x = internet_users, y = education_index)) +
+  geom_point() +
+  labs(title = "Internet Users vs Education Index in 2015",
+       x = "Internet Users (% of population)",
+       y = "Education Index") +
+  theme_minimal()
+
+internet_plotly <- ggplotly(internet_plot)
+
+internet_plotly
+
+```
+
+```{r}
+internet_map_data <- joined_map |>
+    filter(years == "2015") |>
+    mutate(internet_category = if_else(
+    internet_users < 50, "Low", "High"
+  ))
+
+internet_map <- internet_map_data |>
+  ggplot() +
+  geom_sf(aes(fill = internet_category)) +
+  labs(
+    title = "Countries with High and Low Internet Usage in 2015",
+    fill = "Internet Usage"
+  ) +
+  theme_minimal()
+
+ggplotly(internet_map)
+
+```
