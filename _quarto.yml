@@ -22,6 +22,7 @@ format:
     code-summary: "Show code"
     code-tools: true
     df-print: kable
+    embed-resources: false
 
 execute:
   warning: false

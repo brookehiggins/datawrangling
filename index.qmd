@@ -201,7 +201,7 @@ mean_summary <- c_2015 |>
 mean_summary
 
 # Boxplot comparing Education Index
-boxplot <- ggplot(c_2015, aes(
+ggplot(c_2015, aes(
   x = internet_group,
   y = education_index,
   fill = internet_group
@@ -214,8 +214,6 @@ boxplot <- ggplot(c_2015, aes(
   ) +
   theme_minimal() +
   theme(legend.position = "none")
-
-ggplotly(boxplot)
 ```
 
 **Interpretation:**
