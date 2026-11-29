@@ -2,65 +2,66 @@
 title: "datawrangling"
 ---
 
-# Final Project: Exploratory Data Analysis and Research Questions
-## Project title: Exploring the relationship between Internet Usage and Education Level
+# Exploring the relationship between Internet Usage and Education
 
-Group members: Aiden Ketelhut, Brooke Higgins, Maika Pham
+Group members: Brooke Higgins, Maika Pham
 
-MATH 3382 | Fall 2026
+MATH 3376 | Fall 2026
 
-## Dataset Description and Source
-Our group found the data we decided to analyze on https://www.gapminder.org/data/. From this site, we downloaded the CSV's entitled:
+## Introduction
+In a world of rapid technological advancement, the internet has become an integral part of daily life. While the internet is often viewed as a platform for entertainment and social interaction, it is also a vast hub for knowledge and learning.
 
-"Individuals using the Internet (% of population)"
-"OWID Education Index"
-We chose these specific data sets because we were curious to see if an observable relationship existed between education and internet usage.
+Has wider spread access to the internet led to a more educated population? In this project, we will explore the relationship between internet usage and education by analyzing data from Gapminder. We will examine the percentage of individuals using the internet and the education index for various countries over time to answer: does an observable relationship exist between education and internet usage?
 
-Gapminder's data on the percent of internet users came from the World Bank Group, which apparently got its data from the International Telecommunication Union. ITU's % of individuals using the internet "refers to the proportion of individuals who used the Internet from any location in the last three months. Access can be via a fixed or mobile network." The data is obtained directly by ITU through household surveys or is provided to ITU by National Statistical Offices. ITU also conducts its own research, often using NSO websites. Something important to note is that not all countries have official data available for all years, in this case, ITU estimates data points by extrapolation, regression analysis, and utilizing similar countries' statistics. Each row of the data represents a country, and the columns represent the years from 1990 to 2025 and their correlating proportion of internet users.
-
-The OWID Education Index appears to be a Gapminder original, however it is based off data provided from a public github page for "Our World in Data". One important thing to consider with this data is that in the data description “The Education index should use the expected years of schooling and the mean years of schooling, but for this dataset it is only considering the mean years of schooling” is claimed. Each row in this data represents a country and the columns represent Education Index for the country for the years 1870 to 2017.
-
-## Importing and Exploring the Data
-
+## Packages Required
 ```{r}
 library(tidyverse)
-library(readr)
-library(ggplot2)
 library(sf)
 library(plotly)
+```
 
+The packages used for this project are `tidyverse`, `sf`, and `plotly`. The `tidyverse` package is a robust collection of R packages. The specific packages we utilize in this project are `ggplot2`, `dplyr`, and `tidyr`. The `sf` package is used for handling spatial data, which was vital for the mapping and geographic analysis in this project. The `plotly` package is responsible for creating interactive plots and visualizations.
+
+
+## Data Preparation
+
+### Source
+Our group found the data we decided to analyze on [Gapminder](https://www.gapminder.org/data/). From this site, we downloaded the CSV's entitled:
+
+- "Individuals using the Internet (% of population)"
+    - Each row of the data represents a country, and the columns represent the years from 1990 to 2025 and their correlating proportion of internet users.
+- "OWID Education Index"
+    - Each row in this data represents a country and the columns represent Education Index for the country for the years 1870 to 2017.
+
+For world mapping, we also used a GeoJSON file from [DataHub](https://datahub.io/core/geo-countries) entitled:
+
+- "Country Polygons as GeoJSON"
+    - This data is a GeoJSON file that contains the geographic boundaries of countries around the world. It is used for mapping and spatial analysis.
+
+## Importing the Data
+```{r}
 internet <- read.csv('https://raw.githubusercontent.com/brookehiggins/project/main/internet_users.csv', check.names = FALSE)
 edu_index <- read.csv('https://raw.githubusercontent.com/brookehiggins/project/main/owid_education_idx.csv', check.names = FALSE)
 world_map <- st_read("https://r2.datahub.io/clvyjaryy0000la0cxieg4o8o/main/raw/data/countries.geojson", quiet = TRUE)
-
-# summary(edu_index)
-# summary(internet)
-#str(internet)
-#str(edu_index)
-
 ```
 
+To import the data, we used the base R function `read.csv()` to read the CSV files for internet usage and education index. For the world map, we used the `st_read()` function from the `sf` package to read the GeoJSON file.
 
+## Restructuring the Data
 ```{r}
 edu_long <- edu_index |>
   select(name, '1990':'2017') |>
     pivot_longer(
     cols = ('1990':'2017'),
     names_to = "years",
-    values_to = "education_index")
-
-head(edu_long)
-
-```
-
-- A row with a missing value for `education_index` would be unhelpful for analysis, so the code below will remove observations with missing values.
-
-```{r}
-edu_long <- edu_long |>
+    values_to = "education_index") |>
   filter(!is.na(education_index))
 
 head(edu_long)
+
 ```
+
+- A row with a missing value for `education_index` would be unhelpful for analysis, so the code above removes observations with missing values.
 
 - To create a symmetric table for internet users so we can later join the data is done by:
 
@@ -87,35 +88,96 @@ joined <- inner_join(edu_long, internet_long)
 head(joined)
 ```
 
-```{r}
-joined_map <- inner_join(world_map, joined, by = "name")
-
-head(joined_map)
-class(joined_map)
-
-```
-
+## Exploratory Data Analysis
 ```{r}
 
-c_2015 <- joined_map |>
+c_2015 <- joined |>
   filter(years == "2015") |>
   arrange(internet_users)
 
 head(c_2015)
 
 high_internet <- c_2015 |>
-  st_drop_geometry() |>
-  mutate(internet_users = if_else(
-    internet_users < 50, "Low", "High"
-  )) |>
+  mutate(internet_users = if_else(internet_users < 50, "Low", "High")) |>
   group_by(internet_users) |>
-  summarize(
-    n_countries = n(),
-    mean_edu = mean(education_index)
-  )
+    summarize(n_countries = n(), mean_edu = mean(education_index))
 
 head(high_internet)
+
+# Create internet adoption groups
+c_2015 <- c_2015 |>
+  mutate(
+    internet_group = if_else(
+      internet_users > 50,
+      "High (> 50%)",
+      "Low (<= 50%)"
+    )
+  )
+
+# Numerical summaries for each group
+mean_summary <- c_2015 |>
+  group_by(internet_group) |>
+  summarize(
+    n = n(),
+    mean = mean(education_index),
+    sd = sd(education_index),
+    median = median(education_index),
+    min = min(education_index),
+    max = max(education_index)
+  )
+
+mean_summary
+
+# Boxplot comparing Education Index
+ggplot(c_2015, aes(
+  x = internet_group,
+  y = education_index,
+  fill = internet_group
+)) +
+  geom_boxplot() +
+  labs(
+    title = "Education Index by Internet Adoption in 2015",
+    x = "Internet Adoption Group",
+    y = "Education Index"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+
 ```
+
+To join the data with the world map, we need to ensure that the country names match. The following code recodes some country names in the `world_map` dataset to match those in the `joined` dataset.
+
+```{r}
+world_map <- world_map |>
+  mutate(name = recode(
+    name,
+    "United States of America" = "USA",
+    "United Arab Emirates" = "UAE",
+    "The Bahamas" = "Bahamas",
+    "Ivory Coast" = "Cote d'Ivoire",
+    "Democratic Republic of the Congo" = "Congo, Dem. Rep.",
+    "Republic of the Congo" = "Congo, Rep.",
+    "Cabo Verde" = "Cape Verde",
+    "Czechia" = "Czech Republic",
+    "United Kingdom" = "UK",
+    "Kyrgyzstan" = "Kyrgyz Republic",
+    "Saint Kitts and Nevis" = "St. Kitts and Nevis",
+    "Laos" = "Lao",
+    "Saint Lucia" = "St. Lucia",
+    "Republic of Serbia" = "Serbia",
+    "São Tomé and Principe" = "Sao Tome and Principe",
+    "Slovakia" = "Slovak Republic",
+    "eSwatini" = "Eswatini",
+    "United Republic of Tanzania" = "Tanzania",
+    "Saint Vincent and the Grenadines" = "St. Vincent and the Grenadines"
+  ))
+
+joined_map <- inner_join(world_map, joined, by = "name")
+
+head(joined_map)
+```
+
+
 
 ```{r}
 internet_plot <- ggplot(c_2015, aes(x = internet_users, y = education_index)) +

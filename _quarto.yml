@@ -17,6 +17,15 @@ format:
       - brand
     css: styles.css
     toc: true
+    toc-depth: 3
+    code-fold: true
+    code-summary: "Show code"
+    code-tools: true
+    df-print: kable
+
+execute:
+  warning: false
+  message: false
 
 
 
