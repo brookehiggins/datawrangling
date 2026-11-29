@@ -48,6 +48,9 @@ world_map <- st_read("https://r2.datahub.io/clvyjaryy0000la0cxieg4o8o/main/raw/d
 To import the data, we used the base R function `read.csv()` to read the CSV files for internet usage and education index. For the world map, we used the `st_read()` function from the `sf` package to read the GeoJSON file.
 
 ## Restructuring the Data
+To analyze the data effectively, we need to reshape it from a wide format to a long format. This was done by using the `pivot_longer()` function from the `tidyr` package on both datasets. This transformation allows us to have a single column for years and another for the corresponding values of internet usage and education index after joining the two datasets. A row with a missing value for would be unhelpful for analysis, so we removed observations with missing values. Finally, we joined the two datasets using the `inner_join()` function from the `dplyr` package, which combines the datasets based on common country names and years.
+
+The final dataset contains three columns: country name, year, and the corresponding values for internet usage and education index. The data frame reads as follows:
 ```{r}
 edu_long <- edu_index |>
   select(name, '1990':'2017') |>
@@ -57,45 +60,74 @@ edu_long <- edu_index |>
     values_to = "education_index") |>
   filter(!is.na(education_index))
 
-head(edu_long)
-
-```
-
-- A row with a missing value for `education_index` would be unhelpful for analysis, so the code above removes observations with missing values.
-
-- To create a symmetric table for internet users so we can later join the data is done by:
-
-```{r}
 internet_long <- internet |>
   select(name, '1990':'2017') |>
   pivot_longer(
     cols = ('1990':'2017'),
     names_to = "years",
-    values_to = "internet_users")
-
-head(internet_long)
-
-
-internet_long <- internet_long |>
+    values_to = "internet_users") |>
   filter(!is.na(internet_users))
 
-head(internet_long)
-```
-
-```{r}
 joined <- inner_join(edu_long, internet_long)
 
 head(joined)
 ```
+## Joining World Map Data
+To join the data with the world map, we need to ensure that the country names match. The following code recodes some country names in the `world_map` dataset to match those in the `joined` dataset.
+
+```{r}
+world_map <- world_map |>
+  mutate(name = recode(
+    name,
+    "United States of America" = "USA",
+    "United Arab Emirates" = "UAE",
+    "The Bahamas" = "Bahamas",
+    "Ivory Coast" = "Cote d'Ivoire",
+    "Democratic Republic of the Congo" = "Congo, Dem. Rep.",
+    "Republic of the Congo" = "Congo, Rep.",
+    "Cabo Verde" = "Cape Verde",
+    "Czechia" = "Czech Republic",
+    "United Kingdom" = "UK",
+    "Kyrgyzstan" = "Kyrgyz Republic",
+    "Saint Kitts and Nevis" = "St. Kitts and Nevis",
+    "Laos" = "Lao",
+    "Saint Lucia" = "St. Lucia",
+    "Republic of Serbia" = "Serbia",
+    "São Tomé and Principe" = "Sao Tome and Principe",
+    "Slovakia" = "Slovak Republic",
+    "eSwatini" = "Eswatini",
+    "United Republic of Tanzania" = "Tanzania",
+    "Saint Vincent and the Grenadines" = "St. Vincent and the Grenadines"
+  ))
+
+joined_map <- inner_join(world_map, joined, by = "name")
+
+head(joined_map)
+```
+
+
 
 ## Exploratory Data Analysis
+We posed the question: Is there a significant difference in average Education Index between countries with high internet adoption (>50%) and countries with low internet adoption (<=50%) in 2015?
+
+We planned to explore this by comparing mean education index between Countries with a high proportion of internet users ( > 50%) and countries with a low proportion of internet users (<= 50%).
+
+Null and Alternative Hypotheses:
+
+- $H_0:$ There is no different in the mean Education Index between countries with high internet adoption and low internet adoption.
+- $H_a:$ There is a difference in the mean Education Index between countries with high internet adoption and countries with low internet adoption in 2015.
+
+
+$$H_0 : \mu_{high} - \mu_{low} = 0$$
+$$H_a : \mu_{high} - \mu_{low}\neq 0$$
+
+First, we filtered the data for the year 2015 and created a new variable to categorize countries into high and low internet adoption groups. We then calculated the mean education index for each group and visualized the distribution of education index using boxplots.
+
 ```{r}
 
 c_2015 <- joined |>
   filter(years == "2015") |>
   arrange(internet_users)
-
-head(c_2015)
 
 high_internet <- c_2015 |>
   mutate(internet_users = if_else(internet_users < 50, "Low", "High")) |>
@@ -145,42 +177,8 @@ ggplot(c_2015, aes(
 
 ```
 
-To join the data with the world map, we need to ensure that the country names match. The following code recodes some country names in the `world_map` dataset to match those in the `joined` dataset.
-
 ```{r}
-world_map <- world_map |>
-  mutate(name = recode(
-    name,
-    "United States of America" = "USA",
-    "United Arab Emirates" = "UAE",
-    "The Bahamas" = "Bahamas",
-    "Ivory Coast" = "Cote d'Ivoire",
-    "Democratic Republic of the Congo" = "Congo, Dem. Rep.",
-    "Republic of the Congo" = "Congo, Rep.",
-    "Cabo Verde" = "Cape Verde",
-    "Czechia" = "Czech Republic",
-    "United Kingdom" = "UK",
-    "Kyrgyzstan" = "Kyrgyz Republic",
-    "Saint Kitts and Nevis" = "St. Kitts and Nevis",
-    "Laos" = "Lao",
-    "Saint Lucia" = "St. Lucia",
-    "Republic of Serbia" = "Serbia",
-    "São Tomé and Principe" = "Sao Tome and Principe",
-    "Slovakia" = "Slovak Republic",
-    "eSwatini" = "Eswatini",
-    "United Republic of Tanzania" = "Tanzania",
-    "Saint Vincent and the Grenadines" = "St. Vincent and the Grenadines"
-  ))
-
-joined_map <- inner_join(world_map, joined, by = "name")
-
-head(joined_map)
-```
-
-
-
-```{r}
-internet_plot <- ggplot(c_2015, aes(x = internet_users, y = education_index)) +
+internet_plot <- ggplot(c_2015, aes(x = internet_users, y = education_index, text = name)) +
   geom_point() +
   labs(title = "Internet Users vs Education Index in 2015",
        x = "Internet Users (% of population)",
@@ -192,6 +190,7 @@ internet_plotly <- ggplotly(internet_plot)
 internet_plotly
 
 ```
+
 
 ```{r}
 internet_map_data <- joined_map |>
@@ -212,3 +211,23 @@ internet_map <- internet_map_data |>
 ggplotly(internet_map)
 
 ```
+
+```{r}
+anti_join(
+  c_2015,
+  st_drop_geometry(internet_map_data),
+  by = "name"
+) |>
+  distinct(name)
+
+
+tibble(
+  statistical_countries = n_distinct(c_2015$name),
+  mapped_countries = n_distinct(internet_map_data$name)
+)
+
+internet_map_data |>
+  filter(st_is_empty(geometry) | is.na(geometry))
+```
+
+## Summary
