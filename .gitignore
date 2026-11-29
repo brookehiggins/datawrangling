@@ -1,2 +1,6 @@
 /.quarto/
 **/*.quarto_ipynb
+.Rhistory
+.RData
+.Rproj.user/
+.DS_Store
