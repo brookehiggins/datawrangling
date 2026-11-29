@@ -315,7 +315,7 @@ bivariate_map <- ggplot(
   ) +
   theme_minimal()
 
-ggplotly(bivariate_map, tooltip = "text")
+bivariate_map
 ```
 ```{r}
 yearly_correlation <- joined |>
