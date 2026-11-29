@@ -237,7 +237,7 @@ internet_map <- internet_map_data |>
   ) +
   theme_minimal()
 
-ggplotly(internet_map)
+internet_map
 
 ```
 
