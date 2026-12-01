@@ -1,0 +1,357 @@
+---
+title: "Exploring the Relationship Between Internet Usage and Education"
+format: html
+---
+
+# Exploring the relationship between Internet Usage and Education
+
+Group members: Brooke Higgins, Maika Pham
+
+MATH 3376 | Fall 2026
+
+## Introduction
+In a world of rapid technological advancement, the internet has become an integral part of daily life. While the internet is often viewed as a platform for entertainment and social interaction, it is also a vast hub for knowledge and learning.
+
+Has wider spread access to the internet led to a more educated population? In this project, we will explore the relationship between internet usage and education by analyzing data from Gapminder. We will examine the percentage of individuals using the internet and the education index for various countries over time to answer: does an observable relationship exist between education and internet usage?
+
+## Packages Required
+```{r}
+library(tidyverse)
+library(sf)
+library(plotly)
+```
+
+The packages used for this project are `tidyverse`, `sf`, and `plotly`. The `tidyverse` package is a robust collection of R packages. The specific packages we utilize in this project are `ggplot2`, `dplyr`, and `tidyr`. The `sf` package is used for handling spatial data, which was vital for the mapping and geographic analysis in this project. The `plotly` package is responsible for creating interactive plots and visualizations.
+
+
+## Data Preparation
+
+### Source
+Our group found the data we decided to analyze on [Gapminder](https://www.gapminder.org/data/). From this site, we downloaded the CSV's entitled:
+
+1. "Individuals using the Internet (% of population)"
+    - Each row of the data represents a country, and the columns represent the years from 1990 to 2025 and their correlating proportion of internet users.
+2. "OWID Education Index"
+    - Each row in this data represents a country and the columns represent Education Index for the country for the years 1870 to 2017.
+
+For world mapping, we also used a GeoJSON file from [DataHub](https://datahub.io/core/geo-countries) entitled:
+
+- "Country Polygons as GeoJSON"
+    - This data is a GeoJSON file that contains the geographic boundaries of countries around the world. It is used for mapping and spatial analysis.
+
+### Importing the Data
+```{r}
+internet <- read.csv('https://raw.githubusercontent.com/brookehiggins/project/main/internet_users.csv', check.names = FALSE)
+edu_index <- read.csv('https://raw.githubusercontent.com/brookehiggins/project/main/owid_education_idx.csv', check.names = FALSE)
+world_map <- st_read("https://r2.datahub.io/clvyjaryy0000la0cxieg4o8o/main/raw/data/countries.geojson", quiet = TRUE)
+```
+
+To import the data, we used the base R function `read.csv()` to read the CSV files for internet usage and education index. For the world map, we used the `st_read()` function from the `sf` package to read the GeoJSON file.
+
+### Restructuring the Data
+
+The first notable issue with the data we intend to analyze is the mismatch in observed years. The `edu_index` data frame contains observations back to 1870, while the `internet` data frame only dates back to 1990. It is also important to note that some columns, like 1871 in the `edu_index` data frame, are being stored as logical data. This is noteable because R does this if the entire column contains NAs, so this year would be useless to observe regardless.
+
+To analyze the data effectively, we need to reshape it from a wide format to a long format. This was done by using the `pivot_longer()` function from the `tidyr` package on both datasets. This transformation allows us to have a single column for years and another for the corresponding values of internet usage and education index after joining the two datasets. A row with a missing value for would be unhelpful for analysis, so we removed observations with missing values. Finally, we joined the two datasets using the `inner_join()` function from the `dplyr` package, which combines the datasets based on common country names and years.
+
+The final dataset contains three columns: country name, year, and the corresponding values for internet usage and education index. The data frame reads as follows:
+```{r}
+edu_long <- edu_index |>
+  select(name, '1990':'2017') |>
+    pivot_longer(
+    cols = ('1990':'2017'),
+    names_to = "years",
+    values_to = "education_index") |>
+  filter(!is.na(education_index))
+
+internet_long <- internet |>
+  select(name, '1990':'2017') |>
+  pivot_longer(
+    cols = ('1990':'2017'),
+    names_to = "years",
+    values_to = "internet_users") |>
+  filter(!is.na(internet_users))
+
+joined <- inner_join(edu_long, internet_long)
+
+head(joined)
+```
+
+
+```{r}
+variable_summary <- joined |>
+  select(internet_users, education_index) |>
+  pivot_longer(
+    everything(),
+    names_to = "variable",
+    values_to = "value"
+  ) |>
+  group_by(variable) |>
+  summarize(
+    mean = mean(value),
+    sd = sd(value),
+    median = median(value),
+    min = min(value),
+    max = max(value),
+    .groups = "drop"
+  )
+
+variable_summary
+```
+
+After restructuring the data, we were left with a dataframe containing:
+
+```{r}
+joined |>
+  summarize(
+    observations = n(),
+    countries = n_distinct(name),
+    years_observed = n_distinct(years)
+  )
+```
+
+### Joining World Map Data
+To join the data with the world map, we need to ensure that the country names match. The following code recodes some country names in the `world_map` dataset to match those in the `joined` dataset.
+
+```{r}
+world_map <- world_map |>
+  mutate(name = recode(
+    name,
+    "United States of America" = "USA",
+    "United Arab Emirates" = "UAE",
+    "The Bahamas" = "Bahamas",
+    "Ivory Coast" = "Cote d'Ivoire",
+    "Democratic Republic of the Congo" = "Congo, Dem. Rep.",
+    "Republic of the Congo" = "Congo, Rep.",
+    "Cabo Verde" = "Cape Verde",
+    "Czechia" = "Czech Republic",
+    "United Kingdom" = "UK",
+    "Kyrgyzstan" = "Kyrgyz Republic",
+    "Saint Kitts and Nevis" = "St. Kitts and Nevis",
+    "Laos" = "Lao",
+    "Saint Lucia" = "St. Lucia",
+    "Republic of Serbia" = "Serbia",
+    "São Tomé and Principe" = "Sao Tome and Principe",
+    "Slovakia" = "Slovak Republic",
+    "eSwatini" = "Eswatini",
+    "United Republic of Tanzania" = "Tanzania",
+    "Saint Vincent and the Grenadines" = "St. Vincent and the Grenadines"
+  ))
+
+joined_map <- inner_join(world_map, joined, by = "name")
+```
+
+## Exploratory Data Analysis
+We began our analysis by choosing a specific year to focus on. We decided to analyze the year 2015, as it is a recent year with a significant amount of data available. We filtered the `joined` dataset for the year 2015 and created a scatter plot to visualize the relationship between internet usage and education index.
+
+```{r}
+c_2015 <- joined |>
+  filter(years == "2015") |>
+  arrange(internet_users)
+
+internet_plot <- ggplot(c_2015, aes(x = internet_users, y = education_index, text = name)) +
+  geom_point() +
+  labs(title = "Internet Users vs Education Index in 2015",
+       x = "Internet Users (% of population)",
+       y = "Education Index") +
+  theme_minimal()
+
+internet_plotly <- ggplotly(internet_plot)
+
+internet_plotly
+
+```
+
+From here we posed the question: Is there a significant difference in average Education Index between countries with high internet adoption and countries with low internet adoption in 2015?
+
+We planned to explore this by comparing the mean education index between Countries with a high proportion of internet users ( > 50%) and countries with a low proportion of internet users (<= 50%).
+
+To analyze this, we created a new variable to categorize countries into high and low internet adoption groups. We then calculated the mean education index for each group and visualized the distribution of education index using boxplots.
+
+```{r}
+# Create internet adoption groups
+edu_cutoff <- median(c_2015$education_index)
+
+c_2015 <- c_2015 |>
+  mutate(
+    internet_group = if_else(
+      internet_users > 50,
+      "High (> 50%)",
+      "Low (<= 50%)"
+    ),
+    education_group = if_else(
+      education_index >= edu_cutoff, "High", "Low"
+    ),
+    bivariate_group = paste0(
+      internet_group, " internet / ",
+      education_group, " education"
+  )
+  )
+# Numerical summaries for each group
+mean_summary <- c_2015 |>
+  group_by(internet_group) |>
+  summarize(
+    n = n(),
+    mean = mean(education_index),
+    sd = sd(education_index),
+    median = median(education_index),
+    min = min(education_index),
+    max = max(education_index)
+  )
+
+mean_summary
+
+# Boxplot comparing Education Index
+ggplot(c_2015, aes(
+  x = internet_group,
+  y = education_index,
+  fill = internet_group
+)) +
+  geom_boxplot() +
+  labs(
+    title = "Education Index by Internet Adoption in 2015",
+    x = "Internet Adoption Group",
+    y = "Education Index"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+**Interpretation:**
+
+The boxplot and numerical summaries allow us to compare the Education Index between countries with high and low internet adoption in 2015. The high-internet group has a mean Education Index of approximately 70.90, compared with 42.60 for the low-internet group. This suggests that countries with higher internet adoption generally have higher Education Index scores. However, this relationship does not necessarily mean that internet access causes improvements in education.
+
+
+```{r}
+internet_map_data <- joined_map |>
+    filter(years == "2015") |>
+    mutate(internet_category = if_else(
+    internet_users < 50, "Low", "High"
+  ))
+
+internet_map <- internet_map_data |>
+  ggplot() +
+  geom_sf(aes(fill = internet_category)) +
+  labs(
+    title = "Countries with High and Low Internet Usage in 2015",
+    fill = "Internet Usage"
+  ) +
+  theme_minimal()
+
+internet_map
+
+```
+
+To ensure that no countries were missing, we used the `anti_join` function
+
+```{r}
+anti_join(
+  c_2015,
+  st_drop_geometry(internet_map_data),
+  by = "name") |>
+  distinct(name)
+
+tibble(
+  statistical_countries = n_distinct(c_2015$name),
+  mapped_countries = n_distinct(internet_map_data$name)
+)
+
+internet_map_data |>
+  filter(st_is_empty(geometry) | is.na(geometry))
+```
+
+```{r}
+
+c_2015 <- c_2015 |>
+  mutate(
+    internet_group = if_else(
+      internet_users > 50,
+      "High internet",
+      "Low internet"
+    ),
+    education_group = if_else(
+      education_index >= edu_cutoff,
+      "High education",
+      "Low education"
+    ),
+    bivariate_group = case_when(
+      internet_group == "High internet" & education_group == "High education" ~ "High internet / High education",
+      internet_group == "High internet" & education_group == "Low education"  ~ "High internet / Low education",
+      internet_group == "Low internet"  & education_group == "High education" ~ "Low internet / High education",
+      internet_group == "Low internet"  & education_group == "Low education"  ~ "Low internet / Low education"
+    )
+  )
+
+bivariate_map_data <- left_join(
+  world_map, c_2015 |>
+    select(name, internet_users, education_index, bivariate_group),
+  by = "name"
+)
+
+bivariate_map <- ggplot(
+  bivariate_map_data,
+  aes(
+    fill = bivariate_group,
+    text = paste0(
+      "Country: ", name,
+      "<br>Internet Usage: ", round(internet_users, 2), "%",
+      "<br>Education Index: ", round(education_index, 2),
+      "<br>Group: ", bivariate_group
+    )
+  )
+) +
+  geom_sf() +
+  scale_fill_manual(
+    values = c(
+      "High internet / High education" = "#2166ac",
+      "High internet / Low education"  = "#f4a582",
+      "Low internet / High education"  = "#92c5de",
+      "Low internet / Low education"   = "#b2182b"
+    ),
+    na.value = "grey85"
+  ) +
+  labs(
+    title = "Internet Usage and Education in 2015",
+    fill = "Category"
+  ) +
+  theme_minimal()
+
+bivariate_map
+```
+```{r}
+yearly_correlation <- joined |>
+  group_by(years) |>
+  summarize(
+    n_countries = n_distinct(name),
+    correlation = cor(internet_users, education_index),
+    .groups = "drop"
+  )
+
+ggplot(yearly_correlation, aes(
+  x = as.numeric(years),
+  y = correlation
+)) +
+  geom_line() +
+  geom_point() +
+  labs(
+    title = "Correlation Between Internet Usage and Education Over Time",
+    x = "Year",
+    y = "Correlation Coefficient"
+  ) +
+  theme_minimal()
+
+ggplot(yearly_correlation, aes(
+  x = as.numeric(years),
+  y = n_countries
+)) +
+  geom_line() +
+  geom_point() +
+  labs(
+    title = "Number of Countries Represented Over Time",
+    x = "Year",
+    y = "Number of Countries"
+  ) +
+  theme_minimal()
+```
+
+## Summary
